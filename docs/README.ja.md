@@ -58,16 +58,16 @@ Relay は、同じローカルリポジトリへ何度も戻ってくる開発�
 ### Homebrew
 
 ```bash
-brew tap slippindylan/tap
-brew trust --tap slippindylan/tap
-brew install --cask slippindylan/tap/relay
+brew tap slippinstudio/tap
+brew trust --tap slippinstudio/tap
+brew install --cask slippinstudio/tap/relay
 ```
 
-ベータ版を追跡したい場合は `slippindylan/tap/relay@beta` をインストールしてください。
+ベータ版を追跡したい場合は `slippinstudio/tap/relay@beta` をインストールしてください。
 
 ### DMG
 
-[Relay Releases ページ](https://github.com/SlippinDylan/Relay/releases) から DMG をダウンロードして開き、`Relay.app` を `Applications` にドラッグします。公開 DMG は Apple Silicon Mac 向けです。
+[Relay Releases ページ](https://github.com/slippinstudio/Relay/releases) から DMG をダウンロードして開き、`Relay.app` を `Applications` にドラッグします。公開 DMG は Apple Silicon Mac 向けです。
 
 > [!NOTE]
 > 現在のリリースは Apple Development 証明書で署名されていますが Apple の公証は受けていないため、初回起動時に macOS がブロックする場合があります。公式 Releases から取得し `Applications` へ移動したうえで起動する場合は、検疫属性を削除してください：
@@ -143,7 +143,7 @@ Android SDK Platform-Tools（`PATH` 上の `adb`）を導入し、Android デバ
 macOS 26 以降と Xcode 26 以降が必要です。リポジトリを clone し、Xcode で `Relay.xcodeproj` を開いて `Relay` scheme を実行するか、Terminal からビルドしてください：
 
 ```bash
-git clone https://github.com/SlippinDylan/Relay.git
+git clone https://github.com/slippinstudio/Relay.git
 cd Relay
 xcodebuild -project Relay.xcodeproj -scheme Relay -configuration Debug build
 ```

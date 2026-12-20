@@ -25,10 +25,10 @@ export function renderCask(versionValue, sha256) {
   version "${version.value}"
   sha256 "${sha256}"
 
-  url "https://github.com/SlippinDylan/Relay/releases/download/v#{version}/Relay-#{version}.dmg"
+  url "https://github.com/slippinstudio/Relay/releases/download/v#{version}/Relay-#{version}.dmg"
   name "Relay"
   desc "Workspace for local development services and deployments"
-  homepage "https://github.com/SlippinDylan/Relay"
+  homepage "https://github.com/slippinstudio/Relay"
 
   auto_updates true
   depends_on arch: :arm64

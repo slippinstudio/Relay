@@ -92,7 +92,7 @@ jobs:
       - name: Checkout current Homebrew tap metadata
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: SlippinDylan/homebrew-tap
+          repository: slippinstudio/homebrew-tap
           ref: main
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           path: homebrew-tap
@@ -129,11 +129,11 @@ jobs:
           if [[ "$appcast_plan" == 'append' ]]; then
             arguments=(
               --ed-key-file -
-              --download-url-prefix "https://github.com/SlippinDylan/Relay/releases/download/$TAG/"
+              --download-url-prefix "https://github.com/slippinstudio/Relay/releases/download/$TAG/"
               --embed-release-notes
               --maximum-deltas 0
               --maximum-versions 3
-              --link 'https://github.com/SlippinDylan/Relay'
+              --link 'https://github.com/slippinstudio/Relay'
               -o "$appcast_path"
             )
             if [[ "$CHANNEL" != 'stable' ]]; then
@@ -182,11 +182,11 @@ jobs:
             *) exit 1 ;;
           esac
           ruby -c "$cask"
-          brew tap slippindylan/tap
-          tap_repository="$(brew --repository slippindylan/tap)"
+          brew tap slippinstudio/tap
+          tap_repository="$(brew --repository slippinstudio/tap)"
           cp "$cask" "$tap_repository/Casks/$(basename "$cask")"
-          brew style --cask "slippindylan/tap/$cask_token"
-          brew readall --os all --arch all slippindylan/tap
+          brew style --cask "slippinstudio/tap/$cask_token"
+          brew readall --os all --arch all slippinstudio/tap
           printf '%s' "$SPARKLE_ED_PRIVATE_KEY" \
             | "$RUNNER_TEMP/Sparkle-$SPARKLE_VERSION/bin/sign_update" \
                 --verify --ed-key-file - "$appcast"

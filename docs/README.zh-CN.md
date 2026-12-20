@@ -58,16 +58,16 @@ Relay 面向需要反复处理同一批本地仓库的开发者。只需手动�
 ### Homebrew
 
 ```bash
-brew tap slippindylan/tap
-brew trust --tap slippindylan/tap
-brew install --cask slippindylan/tap/relay
+brew tap slippinstudio/tap
+brew trust --tap slippinstudio/tap
+brew install --cask slippinstudio/tap/relay
 ```
 
-如需跟随测试版更新，可改用 `slippindylan/tap/relay@beta`。
+如需跟随测试版更新，可改用 `slippinstudio/tap/relay@beta`。
 
 ### DMG
 
-从 [Relay Releases 页面](https://github.com/SlippinDylan/Relay/releases) 下载 DMG，打开后将 `Relay.app` 拖入 `Applications`。已发布的 DMG 面向 Apple Silicon Mac。
+从 [Relay Releases 页面](https://github.com/slippinstudio/Relay/releases) 下载 DMG，打开后将 `Relay.app` 拖入 `Applications`。已发布的 DMG 面向 Apple Silicon Mac。
 
 > [!NOTE]
 > 当前版本使用 Apple Development 证书签名，尚未经过 Apple 公证，因此 macOS 可能会拦截首次启动。如果你从官方 Releases 下载了 DMG 并已将其移入 `Applications`，可执行以下命令移除隔离属性后继续打开：
@@ -143,7 +143,7 @@ Relay 会检测 Safari、Google Chrome、Chrome Beta、Chromium、Microsoft Edge
 需要 macOS 26 或更高版本以及 Xcode 26 或更高版本。克隆仓库后，在 Xcode 中打开 `Relay.xcodeproj` 并运行 `Relay` scheme，或在终端执行：
 
 ```bash
-git clone https://github.com/SlippinDylan/Relay.git
+git clone https://github.com/slippinstudio/Relay.git
 cd Relay
 xcodebuild -project Relay.xcodeproj -scheme Relay -configuration Debug build
 ```

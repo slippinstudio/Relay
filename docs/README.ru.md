@@ -58,16 +58,16 @@ Relay создан для разработчиков, которые посто�
 ### Homebrew
 
 ```bash
-brew tap slippindylan/tap
-brew trust --tap slippindylan/tap
-brew install --cask slippindylan/tap/relay
+brew tap slippinstudio/tap
+brew trust --tap slippinstudio/tap
+brew install --cask slippinstudio/tap/relay
 ```
 
-Чтобы отслеживать бета-версии, установите `slippindylan/tap/relay@beta`.
+Чтобы отслеживать бета-версии, установите `slippinstudio/tap/relay@beta`.
 
 ### DMG
 
-Скачайте DMG со страницы [Relay Releases](https://github.com/SlippinDylan/Relay/releases), откройте образ и перетащите `Relay.app` в `Applications`. Опубликованные DMG предназначены для Mac на Apple Silicon.
+Скачайте DMG со страницы [Relay Releases](https://github.com/slippinstudio/Relay/releases), откройте образ и перетащите `Relay.app` в `Applications`. Опубликованные DMG предназначены для Mac на Apple Silicon.
 
 > [!NOTE]
 > Текущие релизы подписаны сертификатом Apple Development, но не нотариально заверены Apple, поэтому macOS может заблокировать первый запуск. Если вы скачали DMG с официальной страницы Releases и перенесли `Relay.app` в `Applications`, удалите атрибут карантина:
@@ -143,7 +143,7 @@ Relay обнаруживает Safari, Google Chrome, Chrome Beta, Chromium, Mic
 Требуются macOS 26 или новее и Xcode 26 или новее. Клонируйте репозиторий, откройте `Relay.xcodeproj` в Xcode и запустите схему `Relay`, либо соберите из терминала:
 
 ```bash
-git clone https://github.com/SlippinDylan/Relay.git
+git clone https://github.com/slippinstudio/Relay.git
 cd Relay
 xcodebuild -project Relay.xcodeproj -scheme Relay -configuration Debug build
 ```

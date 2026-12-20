@@ -58,16 +58,16 @@ Core workflows:
 ### Homebrew
 
 ```bash
-brew tap slippindylan/tap
-brew trust --tap slippindylan/tap
-brew install --cask slippindylan/tap/relay
+brew tap slippinstudio/tap
+brew trust --tap slippinstudio/tap
+brew install --cask slippinstudio/tap/relay
 ```
 
-To track beta releases instead, install `slippindylan/tap/relay@beta`.
+To track beta releases instead, install `slippinstudio/tap/relay@beta`.
 
 ### DMG
 
-Download a DMG from the [Relay Releases page](https://github.com/SlippinDylan/Relay/releases), open it, and drag `Relay.app` to `Applications`. Published DMGs target Apple Silicon Macs.
+Download a DMG from the [Relay Releases page](https://github.com/slippinstudio/Relay/releases), open it, and drag `Relay.app` to `Applications`. Published DMGs target Apple Silicon Macs.
 
 > [!NOTE]
 > Current releases are signed with an Apple Development certificate and are not notarized by Apple, so macOS may block the first launch. If you downloaded the DMG from official Releases and moved `Relay.app` to `Applications`, remove its quarantine attribute to proceed:
@@ -143,7 +143,7 @@ Application logs (`relay.log`, capped at 10 MB):
 Requires macOS 26 or later and Xcode 26 or later. Clone the repository, open `Relay.xcodeproj` in Xcode, and run the `Relay` scheme, or build from Terminal:
 
 ```bash
-git clone https://github.com/SlippinDylan/Relay.git
+git clone https://github.com/slippinstudio/Relay.git
 cd Relay
 xcodebuild -project Relay.xcodeproj -scheme Relay -configuration Debug build
 ```

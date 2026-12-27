@@ -7,7 +7,7 @@ struct ContentViewPreviewTests {
     func sidebarGroupsKeepPrimaryNavigationOnly() {
         #expect(SidebarItem.primaryItems == [.devEnvironment, .miniApp, .adbDeploy])
         #expect(SidebarItem.allCases == [.devEnvironment, .miniApp, .adbDeploy])
-        #expect(SettingsPane.allCases == [.general, .about])
+        #expect(SettingsPane.allCases == [.general, .backup, .logs, .about])
     }
 
     @MainActor

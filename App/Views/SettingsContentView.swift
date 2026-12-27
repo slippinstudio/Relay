@@ -3,11 +3,15 @@ import UniformTypeIdentifiers
 
 enum SettingsPane: String, CaseIterable {
     case general
+    case backup
+    case logs
     case about
 
     var title: String {
         switch self {
         case .general: AppLocalized("通用")
+        case .backup: AppLocalized("数据与备份")
+        case .logs: AppLocalized("日志")
         case .about: AppLocalized("关于")
         }
     }
@@ -36,6 +40,18 @@ struct SettingsContentView: View {
                 }
                 .tag(SettingsPane.general)
 
+            backupSettingsPane
+                .tabItem {
+                    Label("数据与备份", systemImage: "externaldrive")
+                }
+                .tag(SettingsPane.backup)
+
+            LoggingSettingsSection()
+                .tabItem {
+                    Label("日志", systemImage: "doc.text")
+                }
+                .tag(SettingsPane.logs)
+
             AboutView(updateController: updateController)
                 .tabItem {
                     Label("关于", systemImage: "info.circle")
@@ -45,7 +61,7 @@ struct SettingsContentView: View {
         .labelStyle(.titleAndIcon)
         .presentedWindowToolbarStyle(.expanded)
         .contentShape(Rectangle())
-        .frame(width: 500, height: 530)
+        .frame(width: 400, height: 450)
         .fileExporter(
             isPresented: $exportingBackup,
             document: backupDocument,
@@ -106,46 +122,124 @@ struct SettingsContentView: View {
     private var generalSettingsPane: some View {
         @Bindable var settings = launchSettings
 
-        return Form {
-            Section("通用") {
-                Toggle("开机自动启动", isOn: $settings.isLaunchAtLoginEnabled)
-
-                Picker("应用语言", selection: $selectedApplicationLanguage) {
-                    ForEach(ApplicationLanguage.allCases, id: \.self) { language in
-                        Text(language.displayName).tag(language)
-                    }
+        return SettingsPageContainer {
+            SettingsSectionCard("通用") {
+                HStack(spacing: 12) {
+                    Text("开机自动启动")
+                        .font(.body)
+                    Spacer()
+                    Toggle("开机自动启动", isOn: $settings.isLaunchAtLoginEnabled)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
                 }
-            }
+                .padding(.vertical, 8)
 
-            Section {
-                LabeledContent("数据与备份") {
-                    HStack(spacing: 8) {
-                        Button("导出备份") {
-                            backupDocument = BackupService.makeDocument(
-                                projects: projectService.projects,
-                                commandConfigs: commandConfigService.configs
-                            )
-                            exportingBackup = true
-                        }
+                Divider()
 
-                        Button("导入备份") {
-                            importingBackup = true
-                        }
-
-                        Button("打开数据目录") {
-                            BackupService.revealAppSupportDirectory()
+                HStack(spacing: 12) {
+                    Text("应用语言")
+                        .font(.body)
+                    Spacer()
+                    SettingsDropdownPicker("应用语言", selection: $selectedApplicationLanguage) {
+                        ForEach(ApplicationLanguage.allCases, id: \.self) { language in
+                            Text(language.displayName).tag(language)
                         }
                     }
                 }
-            } header: {
-                Text("数据与备份")
-            } footer: {
-                Text("应用状态数据存放在 ~/Library/Application Support/studio.slippindylan.Relay/ 目录下。")
+                .padding(.vertical, 8)
             }
 
-            LoggingSettingsSection()
+            SettingsSectionCard("更新") {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("检查更新")
+                            .font(.body)
+                        Text("设置自动检查 Relay 新版本的频率")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    SettingsDropdownPicker(
+                        "检查更新",
+                        selection: Binding(
+                            get: { updateController.updateCheckSchedule },
+                            set: { updateController.setUpdateCheckSchedule($0) }
+                        )
+                    ) {
+                        Text(UpdateCheckSchedule.silent.title).tag(UpdateCheckSchedule.silent)
+                        Text(UpdateCheckSchedule.onLaunch.title).tag(UpdateCheckSchedule.onLaunch)
+                        Divider()
+                        Text(UpdateCheckSchedule.daily.title).tag(UpdateCheckSchedule.daily)
+                        Text(UpdateCheckSchedule.weekly.title).tag(UpdateCheckSchedule.weekly)
+                        Text(UpdateCheckSchedule.monthly.title).tag(UpdateCheckSchedule.monthly)
+                        Divider()
+                        Text(UpdateCheckSchedule.never.title).tag(UpdateCheckSchedule.never)
+                    }
+                }
+                .padding(.vertical, 8)
+            }
         }
-        .formStyle(.grouped)
+    }
+
+    private var backupSettingsPane: some View {
+        SettingsPageContainer {
+            SettingsSectionCard(
+                "数据与备份",
+                footer: "应用状态数据存放在 ~/Library/Application Support/studio.slippindylan.Relay/ 目录下。"
+            ) {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("导出备份")
+                            .font(.body)
+                        Text("将项目与命令配置导出为备份文件")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("导出备份") {
+                        backupDocument = BackupService.makeDocument(
+                            projects: projectService.projects,
+                            commandConfigs: commandConfigService.configs
+                        )
+                        exportingBackup = true
+                    }
+                    .fixedSize()
+                }
+                .padding(.vertical, 8)
+
+                Divider()
+
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("导入备份")
+                            .font(.body)
+                        Text("从备份文件合并导入项目与命令配置")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("导入备份") {
+                        importingBackup = true
+                    }
+                    .fixedSize()
+                }
+                .padding(.vertical, 8)
+
+                Divider()
+
+                HStack(alignment: .center, spacing: 12) {
+                    Text("数据目录")
+                        .font(.body)
+                    Spacer()
+                    Button("打开数据目录") {
+                        BackupService.revealAppSupportDirectory()
+                    }
+                    .fixedSize()
+                }
+                .padding(.vertical, 8)
+            }
+        }
     }
 
     private func applyPendingSettingsPane() {

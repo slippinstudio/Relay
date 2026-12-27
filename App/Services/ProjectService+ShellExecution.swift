@@ -4,12 +4,14 @@ extension ProjectService {
     @MainActor
     func startProjectThroughCoordinator(
         for project: Project,
-        category: String
+        category: String,
+        dependencyInstallMode: ProjectDependencyInstallMode = .automatic
     ) -> Result<Void, ProjectServiceError> {
         let runID = UUID()
         let plan = ProjectStartupCoordinator.makePlan(
             for: project,
-            fallbackCleanCommand: cleanCommand(for: project)
+            fallbackCleanCommand: cleanCommand(for: project),
+            dependencyInstallMode: dependencyInstallMode
         )
         let result = processManager.startProject(
             for: project,
@@ -27,14 +29,20 @@ extension ProjectService {
                     service.handleProjectStartupEvent(
                         event,
                         for: project,
+                        runID: runID,
                         dependencyFingerprint: plan.dependencyFingerprint
                     )
                 }
             },
             onCompletion: { [weak self] completion in
                 Self.performStartupUpdate(on: self) { service in
-                    guard service.activeRunIDs[project.id] == runID else { return }
-                    service.handleProjectStartupCompletion(completion, for: project.id)
+                    guard service.activeRunIDs[project.id] == runID else {
+                        if service.activeInstallTracking[project.id]?.runID == runID {
+                            service.activeInstallTracking[project.id] = nil
+                        }
+                        return
+                    }
+                    service.handleProjectStartupCompletion(completion, for: project.id, runID: runID)
                     service.activeRunIDs[project.id] = nil
                 }
             }
@@ -46,6 +54,7 @@ extension ProjectService {
                     service.handleProjectStartupEvent(
                         .phaseStarted(.start),
                         for: project,
+                        runID: runID,
                         dependencyFingerprint: plan.dependencyFingerprint
                     )
                 }
@@ -53,6 +62,9 @@ extension ProjectService {
         }
         if case .success = result {
             activeRunIDs[project.id] = runID
+            activeInstallTracking[project.id] = plan.shouldInstallDependencies
+                ? ActiveInstallTracking(runID: runID)
+                : nil
             applyInitialStartupState(for: project.id, shouldInstallDependencies: plan.shouldInstallDependencies)
         }
         return result
@@ -128,6 +140,7 @@ extension ProjectService {
     private func applyInitialStartupState(for projectID: UUID, shouldInstallDependencies: Bool) {
         guard let index = projects.firstIndex(where: { $0.id == projectID }) else { return }
         devServerDetectionTriggeredProjectIDs.remove(projectID)
+        projects[index].dependencyRecoveryNotice = nil
         projects[index].transitionState = shouldInstallDependencies ? .installing : .starting
     }
 
@@ -145,6 +158,7 @@ extension ProjectService {
     func handleProjectStartupEvent(
         _ event: ProjectStartupEvent,
         for project: Project,
+        runID: UUID? = nil,
         dependencyFingerprint: String?
     ) {
         guard let index = projects.firstIndex(where: { $0.id == project.id }) else { return }
@@ -171,10 +185,19 @@ extension ProjectService {
                 projects[index].transitionState = project.type == .devServer ? .starting : .idle
             }
         case .dependenciesInstalled:
+            projects[index].dependencyRecoveryNotice = nil
+            activeInstallTracking[project.id] = nil
             if let dependencyFingerprint,
                projects[index].preparedDependencyFingerprint != dependencyFingerprint {
                 projects[index].preparedDependencyFingerprint = dependencyFingerprint
                 saveProjects()
+            }
+        case .dependencyRebuildConfirmationRequired:
+            if let runID,
+               var tracking = activeInstallTracking[project.id],
+               tracking.runID == runID {
+                tracking.requiresDependencyRebuild = true
+                activeInstallTracking[project.id] = tracking
             }
         case .startCommandStarted(let pid):
             // onStart recorded the shell first. A different live PID was discovered afterwards.
@@ -224,8 +247,24 @@ extension ProjectService {
     }
 
     @MainActor
-    private func handleProjectStartupCompletion(_ completion: ProjectStartupCompletion, for projectID: UUID) {
+    private func handleProjectStartupCompletion(_ completion: ProjectStartupCompletion, for projectID: UUID, runID: UUID) {
+        let requiresRebuild: Bool
+        if let tracking = activeInstallTracking[projectID], tracking.runID == runID {
+            requiresRebuild = tracking.requiresDependencyRebuild
+            activeInstallTracking[projectID] = nil
+        } else {
+            requiresRebuild = false
+        }
         guard let index = projects.firstIndex(where: { $0.id == projectID }) else { return }
+
+        let didFail: Bool = switch completion {
+        case .exited(let exitCode): exitCode != 0
+        case .executionFailed: true
+        }
+        if requiresRebuild && didFail {
+            projects[index].dependencyRecoveryNotice = .pnpmNonInteractiveRebuildRequired
+            appendSystemTerminalMessage(AppLocalized("terminal.startup.pnpm_no_tty_hint"), for: projectID)
+        }
 
         let project = projects[index]
         if project.type == .devServer && project.runtimeKind == .shell {

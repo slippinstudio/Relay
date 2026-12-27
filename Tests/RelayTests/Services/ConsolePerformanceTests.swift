@@ -42,6 +42,19 @@ struct ConsolePerformanceTests {
     }
 
     @Test
+    func splitPnpmNoTTYMarkerEmitsDependencyRebuildEventOnceAndFlushesCleanly() {
+        let interpreter = StartupOutputInterpreter()
+        let first = interpreter.consume("ERR_PNPM_ABORTED_REMOVE_")
+        #expect(first.events.isEmpty)
+        let second = interpreter.consume("MODULES_DIR_NO_TTY Aborted\n")
+        #expect(second.events == [.dependencyRebuildConfirmationRequired])
+        let third = interpreter.consume(ProjectStartupCoordinator.pnpmNoTTYMarker + "\n")
+        #expect(third.events.isEmpty)
+        #expect(interpreter.flush().events.isEmpty)
+        #expect(interpreter.bufferedByteCount == 0)
+    }
+
+    @Test
     func continuousProgressKeepsBoundedStateAndMatchesBeyondThePreview() {
         let interpreter = StartupOutputInterpreter()
         let progress = String(repeating: "\rprogress 80% 🙂", count: 300)

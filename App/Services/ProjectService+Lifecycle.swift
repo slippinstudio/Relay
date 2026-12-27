@@ -6,7 +6,10 @@ extension ProjectService {
         await withExclusiveOperation(for: project.id) { await startUnlocked(for: project) }
     }
 
-    func startUnlocked(for project: Project) async -> Result<Void, ProjectServiceError> {
+    func startUnlocked(
+        for project: Project,
+        dependencyInstallMode: ProjectDependencyInstallMode = .automatic
+    ) async -> Result<Void, ProjectServiceError> {
         guard !isShuttingDown else {
             return .failure(.processStartFailed(AppLocalized("退出 Relay")))
         }
@@ -14,7 +17,11 @@ extension ProjectService {
             return .failure(.pathNotFound(project.path))
         }
         if current.runtimeKind == .weChatNative { return await openNativeMiniApp(current) }
-        return startProjectThroughCoordinator(for: current, category: getCategoryName(for: current.type))
+        return startProjectThroughCoordinator(
+            for: current,
+            category: getCategoryName(for: current.type),
+            dependencyInstallMode: dependencyInstallMode
+        )
     }
 
     @MainActor
@@ -47,7 +54,17 @@ extension ProjectService {
         await withExclusiveOperation(for: project.id) { await replaceAndStartUnlocked(for: project) }
     }
 
-    private func replaceAndStartUnlocked(for project: Project) async -> Result<Void, ProjectServiceError> {
+    @MainActor
+    func reinstallDependenciesAndStartServer(for project: Project) async -> Result<Void, ProjectServiceError> {
+        await withExclusiveOperation(for: project.id) {
+            await replaceAndStartUnlocked(for: project, dependencyInstallMode: .forceReinstall)
+        }
+    }
+
+    private func replaceAndStartUnlocked(
+        for project: Project,
+        dependencyInstallMode: ProjectDependencyInstallMode = .automatic
+    ) async -> Result<Void, ProjectServiceError> {
         guard let index = projects.firstIndex(where: { $0.id == project.id }) else {
             return .failure(.pathNotFound(project.path))
         }
@@ -81,6 +98,7 @@ extension ProjectService {
         }
 
         activeRunIDs[project.id] = nil
+        activeInstallTracking[project.id] = nil
         projects[index].recordShellProcess(pid: nil)
         projects[index].transitionState = .idle
         guard isShuttingDown == false else {
@@ -89,7 +107,7 @@ extension ProjectService {
         if stoppedExistingProcesses {
             appendSystemTerminalMessage(AppLocalized("terminal.project.restarting"), for: project.id)
         }
-        return await startUnlocked(for: projects[index])
+        return await startUnlocked(for: projects[index], dependencyInstallMode: dependencyInstallMode)
     }
 
     @MainActor
@@ -121,6 +139,7 @@ extension ProjectService {
             switch result {
             case .success:
                 activeRunIDs[project.id] = nil
+                activeInstallTracking[project.id] = nil
                 projects[index].recordShellProcess(pid: nil)
             case .failure(let error):
                 failures.append(

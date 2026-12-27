@@ -14,6 +14,10 @@ enum ProjectTransitionState: String, Sendable {
     case stopping
 }
 
+enum ProjectDependencyRecoveryNotice: Equatable, Sendable {
+    case pnpmNonInteractiveRebuildRequired
+}
+
 enum InstallStrategy: String, Codable, Sendable {
     case never
     case ifMissing
@@ -92,6 +96,7 @@ struct Project: Identifiable, Codable, Equatable, Sendable {
         nonmutating set { terminalBuffer.replace(with: newValue) }
     }
     var transitionState: ProjectTransitionState = .idle
+    var dependencyRecoveryNotice: ProjectDependencyRecoveryNotice? = nil
 
     mutating func recordShellProcess(pid: Int32?) {
         runtimeGeneration = UUID()

@@ -121,6 +121,86 @@ struct ProjectServiceStartupRecoveryTests {
 
     @Test
     @MainActor
+    func pnpmNoTTYFailureSetsDependencyRecoveryNoticeAndAppendsHint() async throws {
+        let session = PreviewPersistenceSession()
+        let root = session.persistenceRoot.directoryURL
+        try "{}".write(to: root.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
+        let service = makeProjectService(persistenceRoot: root)
+        let project = Project(
+            name: "pnpm-app",
+            path: root.path,
+            type: .devServer,
+            startCommand: "echo should-not-run",
+            installCommand: "echo \(ProjectStartupCoordinator.pnpmNoTTYMarker) && exit 1",
+            installStrategy: .always
+        )
+        service.projects = [project]
+
+        try await service.startServer(for: project).get()
+
+        #expect(await waitUntil(timeout: .seconds(3)) {
+            service.projects[0].transitionState == .idle && service.activeRunIDs[project.id] == nil
+        })
+        #expect(service.projects[0].dependencyRecoveryNotice == .pnpmNonInteractiveRebuildRequired)
+        #expect(service.projects[0].terminalOutput.contains(AppLocalized("terminal.startup.pnpm_no_tty_hint")))
+        #expect(service.activeInstallTracking[project.id] == nil)
+    }
+
+    @Test
+    @MainActor
+    func pnpmNoTTYOutputDuringStartPhaseDoesNotSetDependencyRecoveryNotice() async throws {
+        let session = PreviewPersistenceSession()
+        let root = session.persistenceRoot.directoryURL
+        try "{}".write(to: root.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
+        let service = makeProjectService(persistenceRoot: root)
+        let project = Project(
+            name: "pnpm-start-output",
+            path: root.path,
+            type: .devServer,
+            startCommand: "echo \(ProjectStartupCoordinator.pnpmNoTTYMarker) && exit 1",
+            installStrategy: .never
+        )
+        service.projects = [project]
+
+        try await service.startServer(for: project).get()
+
+        #expect(await waitUntil(timeout: .seconds(3)) {
+            service.projects[0].transitionState == .idle && service.activeRunIDs[project.id] == nil
+        })
+        #expect(service.projects[0].dependencyRecoveryNotice == nil)
+        #expect(service.activeInstallTracking[project.id] == nil)
+    }
+
+    @Test
+    @MainActor
+    func reinstallDependenciesAndStartClearsNoticeAndDisablesPnpmPurgePrompt() async throws {
+        let session = PreviewPersistenceSession()
+        let root = session.persistenceRoot.directoryURL
+        try "{}".write(to: root.appendingPathComponent("package.json"), atomically: true, encoding: .utf8)
+        let service = makeProjectService(persistenceRoot: root)
+        var project = Project(
+            name: "pnpm-reinstall",
+            path: root.path,
+            type: .devServer,
+            startCommand: "exit 0",
+            installCommand: "true && sh -c 'echo PURGE_FLAG=$npm_config_confirm_modules_purge'",
+            installStrategy: .never
+        )
+        project.dependencyRecoveryNotice = .pnpmNonInteractiveRebuildRequired
+        service.projects = [project]
+
+        try await service.reinstallDependenciesAndStartServer(for: project).get()
+
+        #expect(await waitUntil(timeout: .seconds(3)) {
+            service.projects[0].transitionState == .idle && service.activeRunIDs[project.id] == nil
+        })
+        #expect(service.projects[0].dependencyRecoveryNotice == nil)
+        #expect(service.projects[0].terminalOutput.contains("PURGE_FLAG=false"))
+        #expect(service.activeInstallTracking[project.id] == nil)
+    }
+
+    @Test
+    @MainActor
     func restartingProjectSkipsCleanupAndStartsCurrentCommand() async throws {
         let isolatedPersistenceRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: isolatedPersistenceRoot, withIntermediateDirectories: true)

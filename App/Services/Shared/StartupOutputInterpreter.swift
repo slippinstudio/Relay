@@ -3,9 +3,28 @@ import os
 
 nonisolated final class StartupOutputInterpreter: Sendable {
     typealias Output = (events: [ProjectStartupEvent], visibleOutput: String, logMessages: [String])
+    private static let rebuildMarkerOverlap = max(ProjectStartupCoordinator.pnpmNoTTYMarker.utf8.count - 1, 0)
+
     private struct Pending {
         var control = ""
         var logLine = LogLine()
+        var rebuildMarkerTail = ""
+        var emittedDependencyRebuildRequired = false
+
+        mutating func detectDependencyRebuild(in part: Substring, events: inout [ProjectStartupEvent]) {
+            guard !emittedDependencyRebuildRequired, !part.isEmpty else { return }
+            let window = rebuildMarkerTail + part
+            if ProjectStartupCoordinator.requiresInteractiveDependencyRebuild(in: window) {
+                emittedDependencyRebuildRequired = true
+                rebuildMarkerTail = ""
+                events.append(.dependencyRebuildConfirmationRequired)
+            } else {
+                rebuildMarkerTail = String(
+                    decoding: window.utf8.suffix(StartupOutputInterpreter.rebuildMarkerOverlap),
+                    as: UTF8.self
+                )
+            }
+        }
     }
     private let pending = OSAllocatedUnfairLock(initialState: Pending())
 
@@ -49,7 +68,12 @@ nonisolated final class StartupOutputInterpreter: Sendable {
     }
 
     var bufferedByteCount: Int {
-        pending.withLock { $0.control.utf8.count + $0.logLine.preview.utf8.count + $0.logLine.matchTail.utf8.count }
+        pending.withLock {
+            $0.control.utf8.count +
+                $0.logLine.preview.utf8.count +
+                $0.logLine.matchTail.utf8.count +
+                $0.rebuildMarkerTail.utf8.count
+        }
     }
 
     func consume(_ chunk: String) -> Output {
@@ -63,12 +87,15 @@ nonisolated final class StartupOutputInterpreter: Sendable {
             while let newline = remainder.firstIndex(where: { $0 == "\n" || $0 == "\r\n" }) {
                 let line = remainder[..<newline]
                 if let range = line.range(of: marker), let event = ProjectStartupCoordinator.event(forControlLine: String(line[range.lowerBound...])) {
-                    visible += line[..<range.lowerBound]
-                    state.logLine.append(line[..<range.lowerBound])
+                    let prefix = line[..<range.lowerBound]
+                    visible += prefix
+                    state.logLine.append(prefix)
+                    state.detectDependencyRebuild(in: prefix, events: &events)
                     events.append(event)
                 } else {
                     visible += remainder[...newline]
                     state.logLine.append(line)
+                    state.detectDependencyRebuild(in: remainder[...newline], events: &events)
                 }
                 state.logLine.finish(into: &messages)
                 remainder = remainder[remainder.index(after: newline)...]
@@ -77,14 +104,18 @@ nonisolated final class StartupOutputInterpreter: Sendable {
             // Deliver partial progress lines now. Only a possible control marker must wait.
             if let range = remainder.range(of: marker, options: .backwards),
                remainder[range.lowerBound...].utf8.count <= marker.utf8.count + "install-completed\r".utf8.count {
-                visible += remainder[..<range.lowerBound]
-                state.logLine.append(remainder[..<range.lowerBound])
+                let prefix = remainder[..<range.lowerBound]
+                visible += prefix
+                state.logLine.append(prefix)
+                state.detectDependencyRebuild(in: prefix, events: &events)
                 state.control = String(remainder[range.lowerBound...])
             } else {
                 let suffix = remainder.suffix(marker.count - 1)
                 let prefixStart = suffix.indices.first { marker.hasPrefix(suffix[$0...]) } ?? remainder.endIndex
-                visible += remainder[..<prefixStart]
-                state.logLine.append(remainder[..<prefixStart])
+                let prefix = remainder[..<prefixStart]
+                visible += prefix
+                state.logLine.append(prefix)
+                state.detectDependencyRebuild(in: prefix, events: &events)
                 state.control = String(remainder[prefixStart...])
             }
             return (events, visible, messages)
@@ -93,14 +124,19 @@ nonisolated final class StartupOutputInterpreter: Sendable {
 
     func flush() -> Output {
         pending.withLock { state in
-            let event = ProjectStartupCoordinator.event(forControlLine: state.control)
+            var events = [ProjectStartupEvent]()
+            if let event = ProjectStartupCoordinator.event(forControlLine: state.control) {
+                events.append(event)
+            }
             let visible: String
-            if case nil = event { visible = state.control } else { visible = "" }
+            if events.isEmpty { visible = state.control } else { visible = "" }
             state.logLine.append(visible[...])
+            state.detectDependencyRebuild(in: visible[...], events: &events)
             var messages: [String] = []
             state.logLine.finish(into: &messages)
             state.control = ""
-            return (event.map { [$0] } ?? [], visible, messages)
+            state.rebuildMarkerTail = ""
+            return (events, visible, messages)
         }
     }
 }

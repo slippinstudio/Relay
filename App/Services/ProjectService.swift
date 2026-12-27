@@ -56,7 +56,13 @@ final class ProjectService {
     @ObservationIgnored var monitoredProjects: [GitWorkspaceMonitor.Location: [UUID]] = [:]
     var devServerDetectionTriggeredProjectIDs: Set<UUID> = []
     @MainActor var projectsWithPendingOperations: Set<UUID> = []
+    struct ActiveInstallTracking {
+        let runID: UUID
+        var requiresDependencyRebuild = false
+    }
+
     @MainActor var activeRunIDs: [UUID: UUID] = [:]
+    @ObservationIgnored var activeInstallTracking: [UUID: ActiveInstallTracking] = [:]
     @ObservationIgnored private var dirtyTerminalProjectIDs: Set<UUID> = []
     @ObservationIgnored private var terminalBufferRevisions: [UUID: UInt64] = [:]
     @ObservationIgnored private var terminalSaveTasks: [UUID: Task<Void, Never>] = [:]
@@ -158,6 +164,7 @@ final class ProjectService {
         removePersistedTerminalOutput(for: project.id)
         processManager.cancelManagedExecution(for: project.id)
         activeRunIDs[project.id] = nil
+        activeInstallTracking[project.id] = nil
         statusRequests[project.id] = nil
         pendingProjectRefreshes.remove(project.id)
         synchronizeMonitorsWithProjects()

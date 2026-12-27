@@ -64,6 +64,7 @@ extension ProjectService {
                     return .failure(.processStopFailed(AppLocalized("error.process.no_matching_project_process")))
                 case .success(let outcome):
                     activeRunIDs[current.id] = nil
+                    activeInstallTracking[current.id] = nil
                     resetProjectStartupState(at: index)
                     return .success(outcome == .stopped)
                 }

@@ -222,6 +222,116 @@ struct ProjectStartupCoordinatorTests {
         #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("start-ran").path) == false)
     }
 
+    @Test
+    func ifMissingWithStaleFingerprintUsesDependenciesChangedMessageWithoutPurgeOverride() throws {
+        let root = try makeProjectRoot(packageJSON: true, nodeModules: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        var project = makeProject(
+            path: root.path,
+            installStrategy: .ifMissing,
+            installCommand: "pnpm install",
+            startCommand: "pnpm dev"
+        )
+        project.preparedDependencyFingerprint = "stale-fingerprint"
+
+        let plan = ProjectStartupCoordinator.makePlan(
+            for: project,
+            fallbackCleanCommand: ""
+        )
+
+        #expect(plan.shouldInstallDependencies)
+        #expect(plan.phases == [
+            .install(command: "pnpm install"),
+            .start(command: "pnpm dev")
+        ])
+        #expect(plan.messages == [
+            AppLocalized("terminal.startup.checking_dependencies"),
+            AppLocalizedFormat("terminal.startup.dependencies_changed", "pnpm install")
+        ])
+        #expect(plan.shellScript.contains("npm_config_confirm_modules_purge=false") == false)
+    }
+
+    @Test
+    func forceReinstallOverridesStrategyAndSuppressesPnpmPurgePromptAtWorkspaceRoot() throws {
+        let workspaceRoot = try makeProjectRoot(packageJSON: true, nodeModules: true)
+        defer { try? FileManager.default.removeItem(at: workspaceRoot) }
+        try "packages:\n  - apps/*\n".write(
+            to: workspaceRoot.appendingPathComponent("pnpm-workspace.yaml"),
+            atomically: true,
+            encoding: .utf8
+        )
+        let appRoot = workspaceRoot.appendingPathComponent("apps/miniapp")
+        try FileManager.default.createDirectory(at: appRoot, withIntermediateDirectories: true)
+
+        let project = makeProject(
+            path: appRoot.path,
+            installStrategy: .never,
+            installCommand: "pnpm install",
+            startCommand: "pnpm dev:weapp"
+        )
+
+        let plan = ProjectStartupCoordinator.makePlan(
+            for: project,
+            fallbackCleanCommand: "",
+            dependencyInstallMode: .forceReinstall
+        )
+
+        #expect(plan.shouldInstallDependencies)
+        #expect(plan.installDirectory == workspaceRoot.path)
+        #expect(plan.phases == [
+            .install(command: "(cd \(ShellEscape.escape(workspaceRoot.path)) && (export npm_config_confirm_modules_purge=false; pnpm install\n))"),
+            .start(command: "pnpm dev:weapp")
+        ])
+        #expect(plan.messages == [
+            AppLocalizedFormat("terminal.startup.reinstalling_dependencies", "pnpm install")
+        ])
+    }
+
+    @Test
+    func forceReinstallExportsPurgeFlagToChainedInstallWithoutLeakingToStart() async throws {
+        let root = try makeProjectRoot(packageJSON: true, nodeModules: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let recordURL = root.appendingPathComponent("env-check.txt")
+
+        let project = makeProject(
+            path: root.path,
+            installStrategy: .never,
+            installCommand: "true && sh -c 'echo INSTALL_PURGE=$npm_config_confirm_modules_purge >> \(ShellEscape.escape(recordURL.path))'",
+            startCommand: "sh -c 'echo START_PURGE=${npm_config_confirm_modules_purge:-unset} >> \(ShellEscape.escape(recordURL.path))'"
+        )
+
+        let plan = ProjectStartupCoordinator.makePlan(
+            for: project,
+            fallbackCleanCommand: "",
+            dependencyInstallMode: .forceReinstall
+        )
+
+        let result = try await ModernProcessExecutor.execute(
+            command: plan.shellScript,
+            in: root
+        ) { _ in }
+
+        #expect(result.exitCode == 0)
+        let output = try String(contentsOf: recordURL, encoding: .utf8)
+        #expect(output.contains("INSTALL_PURGE=false"))
+        #expect(output.contains("START_PURGE=unset"))
+    }
+
+    @Test
+    func detectsPnpmNonInteractiveRebuildErrorMarkerOnly() {
+        #expect(
+            ProjectStartupCoordinator.requiresInteractiveDependencyRebuild(
+                in: "ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY Aborted removal of modules directory due to no TTY"
+            )
+        )
+        #expect(
+            ProjectStartupCoordinator.requiresInteractiveDependencyRebuild(
+                in: "npm ERR! network timeout"
+            ) == false
+        )
+    }
+
     private func makeProject(
         path: String,
         installStrategy: InstallStrategy,

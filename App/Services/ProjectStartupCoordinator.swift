@@ -6,9 +6,22 @@ enum ProjectStartupStage: String, Equatable, Sendable {
     case start
 }
 
+enum ProjectDependencyInstallMode: Equatable, Sendable {
+    case automatic
+    case forceReinstall
+}
+
+private enum DependencyInstallReason: Equatable, Sendable {
+    case missingArtifacts
+    case fingerprintChanged
+    case alwaysStrategy
+    case forcedReinstall
+}
+
 enum ProjectStartupEvent: Equatable, Sendable {
     case phaseStarted(ProjectStartupStage)
     case dependenciesInstalled
+    case dependencyRebuildConfirmationRequired
     case startCommandStarted(pid: Int32)
 }
 
@@ -49,6 +62,7 @@ struct ProjectStartupCoordinator {
     nonisolated static let startPhaseMessagePrefix = "[系统] 准备启动命令: "
     nonisolated static let installCompletedMessage = "[系统] 依赖安装完成"
     nonisolated static let controlSignalPrefix = "__RELAY_STARTUP_PHASE__:"
+    nonisolated static let pnpmNoTTYMarker = "ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY"
 
     static func startPhaseMessage(command: String) -> String {
         AppLocalized("terminal.startup.preparing_start_prefix") + command
@@ -58,24 +72,42 @@ struct ProjectStartupCoordinator {
         AppLocalized("terminal.startup.dependencies_installed")
     }
 
+    nonisolated static func requiresInteractiveDependencyRebuild(in output: String) -> Bool {
+        output.contains(pnpmNoTTYMarker)
+    }
+
     static func shouldInstallDependencies(
         for project: Project,
         fileManager: FileManager = .default
     ) -> Bool {
+        let dependencyState = ProjectDependencyResolver.state(at: project.path, fileManager: fileManager)
+        return installReason(for: project, dependencyState: dependencyState, mode: .automatic) != nil
+    }
+
+    private static func installReason(
+        for project: Project,
+        dependencyState: ProjectDependencyState,
+        mode: ProjectDependencyInstallMode
+    ) -> DependencyInstallReason? {
         let installCommand = project.installCommand.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !installCommand.isEmpty else { return false }
+        guard !installCommand.isEmpty else { return nil }
+
+        if mode == .forceReinstall {
+            return .forcedReinstall
+        }
 
         switch project.installStrategy {
         case .never:
-            return false
+            return nil
         case .always:
-            return true
+            return .alwaysStrategy
         case .ifMissing:
-            let state = ProjectDependencyResolver.state(at: project.path, fileManager: fileManager)
-            guard state.fingerprint != nil else { return false }
-            guard state.hasInstallArtifact else { return true }
-            guard let preparedFingerprint = project.preparedDependencyFingerprint else { return false }
-            return state.fingerprint != preparedFingerprint
+            guard dependencyState.fingerprint != nil else { return nil }
+            if !dependencyState.hasInstallArtifact {
+                return .missingArtifacts
+            }
+            guard let preparedFingerprint = project.preparedDependencyFingerprint else { return nil }
+            return dependencyState.fingerprint != preparedFingerprint ? .fingerprintChanged : nil
         }
     }
 
@@ -83,6 +115,7 @@ struct ProjectStartupCoordinator {
         for project: Project,
         fallbackCleanCommand: String,
         includesClean: Bool = false,
+        dependencyInstallMode: ProjectDependencyInstallMode = .automatic,
         fileManager: FileManager = .default
     ) -> ProjectStartupPlan {
         let installCommand = project.installCommand.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -90,17 +123,23 @@ struct ProjectStartupCoordinator {
         let startCommand = project.startCommand.trimmingCharacters(in: .whitespacesAndNewlines)
         let fallbackCleanCommand = fallbackCleanCommand.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        let shouldInstall = shouldInstallDependencies(for: project, fileManager: fileManager)
         let dependencyState = ProjectDependencyResolver.state(at: project.path, fileManager: fileManager)
+        let reason = installReason(for: project, dependencyState: dependencyState, mode: dependencyInstallMode)
+        let shouldInstall = reason != nil
         var phases: [ProjectStartupPhase] = []
 
-        if shouldInstall {
+        if let reason {
             let workspaceRootPath = dependencyState.workspaceRootPath
+            // Wrap in a subshell with export so chained install commands inherit the variable
+            // without leaking it into later clean/start phases.
+            let effectiveInstallCommand = reason == .forcedReinstall
+                ? "(export npm_config_confirm_modules_purge=false; \(installCommand)\n)"
+                : installCommand
             let command: String
             if ProjectPath.canonical(workspaceRootPath) == ProjectPath.canonical(project.path) {
-                command = installCommand
+                command = effectiveInstallCommand
             } else {
-                command = "(cd \(ShellEscape.escape(workspaceRootPath)) && \(installCommand))"
+                command = "(cd \(ShellEscape.escape(workspaceRootPath)) && \(effectiveInstallCommand))"
             }
             phases.append(.install(command: command))
         }
@@ -115,8 +154,7 @@ struct ProjectStartupCoordinator {
         phases.append(.start(command: startCommand))
 
         let messages = installMessages(
-            for: project,
-            shouldInstall: shouldInstall,
+            for: reason,
             installCommand: installCommand
         )
 
@@ -148,26 +186,30 @@ struct ProjectStartupCoordinator {
     }
 
     private static func installMessages(
-        for project: Project,
-        shouldInstall: Bool,
+        for reason: DependencyInstallReason?,
         installCommand: String
     ) -> [String] {
-        guard shouldInstall else { return [] }
+        guard let reason else { return [] }
 
-        let installMessage: String
-        switch project.installStrategy {
-        case .ifMissing:
-            installMessage = AppLocalizedFormat("terminal.startup.missing_dependencies", installCommand)
-        case .always:
-            installMessage = AppLocalizedFormat("terminal.startup.install_required", installCommand)
-        case .never:
-            installMessage = AppLocalizedFormat("terminal.startup.preparing_install", installCommand)
+        switch reason {
+        case .forcedReinstall:
+            return [AppLocalizedFormat("terminal.startup.reinstalling_dependencies", installCommand)]
+        case .missingArtifacts:
+            return [
+                AppLocalized("terminal.startup.checking_dependencies"),
+                AppLocalizedFormat("terminal.startup.missing_dependencies", installCommand)
+            ]
+        case .fingerprintChanged:
+            return [
+                AppLocalized("terminal.startup.checking_dependencies"),
+                AppLocalizedFormat("terminal.startup.dependencies_changed", installCommand)
+            ]
+        case .alwaysStrategy:
+            return [
+                AppLocalized("terminal.startup.checking_dependencies"),
+                AppLocalizedFormat("terminal.startup.install_required", installCommand)
+            ]
         }
-
-        return [
-            AppLocalized("terminal.startup.checking_dependencies"),
-            installMessage
-        ]
     }
 
     private static func buildShellScript(

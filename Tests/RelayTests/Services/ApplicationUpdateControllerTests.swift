@@ -11,7 +11,7 @@ struct ApplicationUpdateControllerTests {
 
     @MainActor
     @Test
-    func defaultsToDailyScheduleOnCleanUserDefaults() {
+    func defaultsToWeeklyAndAutoInstallOff() {
         let (defaults, suiteName) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
@@ -20,7 +20,8 @@ struct ApplicationUpdateControllerTests {
             userDefaults: defaults
         )
 
-        #expect(controller.updateCheckSchedule == .daily)
+        #expect(controller.updateCheckSchedule == .weekly)
+        #expect(controller.automaticallyInstallsUpdates == false)
     }
 
     @MainActor
@@ -40,7 +41,54 @@ struct ApplicationUpdateControllerTests {
 
     @MainActor
     @Test
-    func persistsSelectedScheduleAcrossInstances() {
+    func migratesLegacySilentScheduleIdempotently() {
+        let (defaults, suiteName) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set("silent", forKey: ApplicationUpdateController.scheduleDefaultsKey)
+
+        let controller = ApplicationUpdateController(
+            updaterEnabled: false,
+            userDefaults: defaults
+        )
+        #expect(controller.updateCheckSchedule == .weekly)
+        #expect(controller.automaticallyInstallsUpdates == true)
+        #expect(defaults.string(forKey: ApplicationUpdateController.scheduleDefaultsKey) == "weekly")
+        #expect(defaults.bool(forKey: ApplicationUpdateController.autoInstallDefaultsKey) == true)
+
+        controller.setAutomaticallyInstallsUpdates(false)
+
+        let reloaded = ApplicationUpdateController(
+            updaterEnabled: false,
+            userDefaults: defaults
+        )
+        #expect(reloaded.updateCheckSchedule == .weekly)
+        #expect(reloaded.automaticallyInstallsUpdates == false)
+
+        // Explicit false must win even if legacy "silent" is present.
+        defaults.set("silent", forKey: ApplicationUpdateController.scheduleDefaultsKey)
+        defaults.set(false, forKey: ApplicationUpdateController.autoInstallDefaultsKey)
+        let explicitOptOut = ApplicationUpdateController.loadInitialPreferences(from: defaults)
+        #expect(explicitOptOut.schedule == .weekly)
+        #expect(explicitOptOut.autoInstall == false)
+
+        // Legacy SUAutomaticallyUpdate = true is intentionally not migrated (opt-in default false).
+        defaults.removeObject(forKey: ApplicationUpdateController.scheduleDefaultsKey)
+        defaults.removeObject(forKey: ApplicationUpdateController.autoInstallDefaultsKey)
+        defaults.set(true, forKey: "SUAutomaticallyUpdate")
+        let legacyAutoUpdate = ApplicationUpdateController.loadInitialPreferences(from: defaults)
+        #expect(legacyAutoUpdate.schedule == .weekly)
+        #expect(legacyAutoUpdate.autoInstall == false)
+
+        // Invalid raw schedule falls back to weekly.
+        defaults.set("unknown", forKey: ApplicationUpdateController.scheduleDefaultsKey)
+        let fallback = ApplicationUpdateController.loadInitialPreferences(from: defaults)
+        #expect(fallback.schedule == .weekly)
+        #expect(fallback.autoInstall == false)
+    }
+
+    @MainActor
+    @Test
+    func persistsPreferencesAcrossInstances() {
         let (defaults, suiteName) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
@@ -48,70 +96,75 @@ struct ApplicationUpdateControllerTests {
             updaterEnabled: false,
             userDefaults: defaults
         )
-        first.setUpdateCheckSchedule(.weekly)
-
-        #expect(first.updateCheckSchedule == .weekly)
-        #expect(defaults.string(forKey: ApplicationUpdateController.scheduleDefaultsKey) == "weekly")
+        first.setUpdateCheckSchedule(.monthly)
+        first.setAutomaticallyInstallsUpdates(true)
 
         let second = ApplicationUpdateController(
             updaterEnabled: false,
             userDefaults: defaults
         )
-        #expect(second.updateCheckSchedule == .weekly)
+        #expect(second.updateCheckSchedule == .monthly)
+        #expect(second.automaticallyInstallsUpdates == true)
     }
 
     @Test
-    func configurationMatchesExpectedSparkleFlagsForAllSchedules() {
+    func configurationTiesAutomaticDownloadToAutomaticInstall() {
         #expect(
-            ApplicationUpdateController.configuration(for: .silent)
-                == UpdateCheckConfiguration(
-                    automaticallyChecksForUpdates: true,
-                    automaticallyDownloadsUpdates: true,
-                    updateCheckInterval: 86_400,
-                    checksInBackgroundOnLaunch: false
-                )
-        )
-        #expect(
-            ApplicationUpdateController.configuration(for: .onLaunch)
+            ApplicationUpdateController.configuration(for: .onLaunch, automaticallyInstallsUpdates: false)
                 == UpdateCheckConfiguration(
                     automaticallyChecksForUpdates: false,
                     automaticallyDownloadsUpdates: false,
+                    automaticallyInstallsUpdates: false,
                     updateCheckInterval: nil,
                     checksInBackgroundOnLaunch: true
                 )
         )
         #expect(
-            ApplicationUpdateController.configuration(for: .daily)
+            ApplicationUpdateController.configuration(for: .onLaunch, automaticallyInstallsUpdates: true)
+                == UpdateCheckConfiguration(
+                    automaticallyChecksForUpdates: false,
+                    automaticallyDownloadsUpdates: true,
+                    automaticallyInstallsUpdates: true,
+                    updateCheckInterval: nil,
+                    checksInBackgroundOnLaunch: true
+                )
+        )
+        #expect(
+            ApplicationUpdateController.configuration(for: .daily, automaticallyInstallsUpdates: false)
                 == UpdateCheckConfiguration(
                     automaticallyChecksForUpdates: true,
                     automaticallyDownloadsUpdates: false,
+                    automaticallyInstallsUpdates: false,
                     updateCheckInterval: 86_400,
                     checksInBackgroundOnLaunch: false
                 )
         )
         #expect(
-            ApplicationUpdateController.configuration(for: .weekly)
+            ApplicationUpdateController.configuration(for: .weekly, automaticallyInstallsUpdates: true)
                 == UpdateCheckConfiguration(
                     automaticallyChecksForUpdates: true,
-                    automaticallyDownloadsUpdates: false,
+                    automaticallyDownloadsUpdates: true,
+                    automaticallyInstallsUpdates: true,
                     updateCheckInterval: 604_800,
                     checksInBackgroundOnLaunch: false
                 )
         )
         #expect(
-            ApplicationUpdateController.configuration(for: .monthly)
+            ApplicationUpdateController.configuration(for: .monthly, automaticallyInstallsUpdates: false)
                 == UpdateCheckConfiguration(
                     automaticallyChecksForUpdates: true,
                     automaticallyDownloadsUpdates: false,
+                    automaticallyInstallsUpdates: false,
                     updateCheckInterval: 2_592_000,
                     checksInBackgroundOnLaunch: false
                 )
         )
         #expect(
-            ApplicationUpdateController.configuration(for: .never)
+            ApplicationUpdateController.configuration(for: .never, automaticallyInstallsUpdates: true)
                 == UpdateCheckConfiguration(
                     automaticallyChecksForUpdates: false,
                     automaticallyDownloadsUpdates: false,
+                    automaticallyInstallsUpdates: false,
                     updateCheckInterval: nil,
                     checksInBackgroundOnLaunch: false
                 )

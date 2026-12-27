@@ -20,6 +20,7 @@ enum SettingsPane: String, CaseIterable {
 struct SettingsContentView: View {
     @Environment(LaunchSettings.self) private var launchSettings
     @Environment(MainWindowNavigationCoordinator.self) private var mainWindowNavigation
+    var windowModel: SettingsWindowModel
     let projectService: ProjectService
     let commandConfigService: CommandConfigService
     let updateController: ApplicationUpdateController
@@ -30,38 +31,31 @@ struct SettingsContentView: View {
     @State private var backupAlert: BackupAlertContext?
     @State private var selectedApplicationLanguage = ApplicationLanguage.selected()
     @State private var showingLanguageRelaunchConfirmation = false
-    @State private var selectedPane: SettingsPane = .general
 
     var body: some View {
-        TabView(selection: $selectedPane) {
-            generalSettingsPane
-                .tabItem {
-                    Label("通用", systemImage: "gearshape")
-                }
-                .tag(SettingsPane.general)
+        VStack(spacing: 0) {
+            Divider()
 
-            backupSettingsPane
-                .tabItem {
-                    Label("数据与备份", systemImage: "externaldrive")
+            Group {
+                switch windowModel.selectedPane {
+                case .general:
+                    generalSettingsPane
+                case .backup:
+                    backupSettingsPane
+                case .logs:
+                    LoggingSettingsSection(onContentHeightChange: windowModel.onPreferredHeightChange)
+                case .about:
+                    AboutView(updateController: updateController)
+                        .onAppear {
+                            windowModel.onPreferredHeightChange?(SettingsWindowController.minimumContentHeight)
+                        }
                 }
-                .tag(SettingsPane.backup)
-
-            LoggingSettingsSection()
-                .tabItem {
-                    Label("日志", systemImage: "doc.text")
-                }
-                .tag(SettingsPane.logs)
-
-            AboutView(updateController: updateController)
-                .tabItem {
-                    Label("关于", systemImage: "info.circle")
-                }
-                .tag(SettingsPane.about)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .labelStyle(.titleAndIcon)
-        .presentedWindowToolbarStyle(.expanded)
+        .buttonBorderShape(.roundedRectangle)
         .contentShape(Rectangle())
-        .frame(width: 400, height: 450)
+        .frame(width: SettingsWindowController.contentWidth)
         .fileExporter(
             isPresented: $exportingBackup,
             document: backupDocument,
@@ -109,7 +103,7 @@ struct SettingsContentView: View {
             Text("Relay 将在重新启动后使用所选语言。")
         }
         .onAppear {
-            selectedPane = mainWindowNavigation.consumePendingSettingsPane() ?? .general
+            applyPendingSettingsPane()
         }
         .onChange(of: mainWindowNavigation.selectionRevision) { _, _ in
             applyPendingSettingsPane()
@@ -122,7 +116,7 @@ struct SettingsContentView: View {
     private var generalSettingsPane: some View {
         @Bindable var settings = launchSettings
 
-        return SettingsPageContainer {
+        return SettingsPageContainer(onContentHeightChange: windowModel.onPreferredHeightChange) {
             SettingsSectionCard("通用") {
                 HStack(spacing: 12) {
                     Text("开机自动启动")
@@ -167,7 +161,6 @@ struct SettingsContentView: View {
                             set: { updateController.setUpdateCheckSchedule($0) }
                         )
                     ) {
-                        Text(UpdateCheckSchedule.silent.title).tag(UpdateCheckSchedule.silent)
                         Text(UpdateCheckSchedule.onLaunch.title).tag(UpdateCheckSchedule.onLaunch)
                         Divider()
                         Text(UpdateCheckSchedule.daily.title).tag(UpdateCheckSchedule.daily)
@@ -178,12 +171,37 @@ struct SettingsContentView: View {
                     }
                 }
                 .padding(.vertical, 8)
+
+                Divider()
+
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("自动安装更新")
+                            .font(.body)
+                        Text("下载完成后在后台自动静默安装更新")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Toggle("自动安装更新", isOn: Binding(
+                        get: {
+                            updateController.updateCheckSchedule != .never
+                                && updateController.automaticallyInstallsUpdates
+                        },
+                        set: { updateController.setAutomaticallyInstallsUpdates($0) }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                }
+                .padding(.vertical, 8)
+                .disabled(updateController.updateCheckSchedule == .never)
             }
         }
     }
 
     private var backupSettingsPane: some View {
-        SettingsPageContainer {
+        SettingsPageContainer(onContentHeightChange: windowModel.onPreferredHeightChange) {
             SettingsSectionCard(
                 "数据与备份",
                 footer: "应用状态数据存放在 ~/Library/Application Support/studio.slippindylan.Relay/ 目录下。"
@@ -204,6 +222,7 @@ struct SettingsContentView: View {
                         )
                         exportingBackup = true
                     }
+                    .buttonStyle(.borderedProminent)
                     .fixedSize()
                 }
                 .padding(.vertical, 8)
@@ -246,7 +265,11 @@ struct SettingsContentView: View {
         guard let pane = mainWindowNavigation.consumePendingSettingsPane() else {
             return
         }
-        selectedPane = pane
+        if let onSelectPane = windowModel.onSelectPane {
+            onSelectPane(pane)
+        } else {
+            windowModel.selectedPane = pane
+        }
     }
 }
 

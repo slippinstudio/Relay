@@ -18,48 +18,53 @@ struct AboutView: View {
         return version ?? build ?? AppLocalized("version.unavailable")
     }
 
+    private var copyrightText: String {
+        let currentYear = max(2024, Calendar(identifier: .gregorian).component(.year, from: Date()))
+        return currentYear > 2024
+            ? "Copyright © 2024-\(currentYear) SlippinDylan Studio"
+            : "Copyright © 2024 SlippinDylan Studio"
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            // 主要内容
             Spacer()
 
-            VStack(spacing: AppConfig.UI.extraLargeSpacing) {
+            VStack(spacing: 10) {
                 // 应用图标
                 Image(nsImage: NSApplication.shared.applicationIconImage)
                     .resizable()
-                    .frame(width: 128, height: 128)
-                    .clipShape(RoundedRectangle(cornerRadius: AppConfig.UI.largeCornerRadius))
-                    .shadow(radius: 10)
+                    .frame(width: 112, height: 112)
 
-                VStack(spacing: AppConfig.UI.mediumSpacing) {
-                    Text("Relay")
-                        .font(.system(size: 32, weight: .bold))
+                Text("Relay")
+                    .font(.system(size: 30, weight: .bold))
 
-                    Text(AppLocalizedFormat("版本 %@", appVersion))
-                        .font(.system(size: AppConfig.UI.mediumFontSize))
-                        .padding(.horizontal, 9)
-                        .frame(height: 22)
-                        .background(.quaternary)
-                        .clipShape(Capsule())
-                }
+                Text(appVersion)
+                    .font(.system(size: 13))
+                    .padding(.horizontal, 12)
+                    .frame(height: 22)
+                    .background(
+                        Color(nsColor: .quaternarySystemFill),
+                        in: RoundedRectangle(cornerRadius: 10)
+                    )
+                    .padding(.bottom, 6)
 
                 Button("检查更新…") {
                     updateController.checkForUpdates()
                 }
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.capsule)
-                .tint(.accentColor)
+                .controlSize(.regular)
                 .disabled(!updateController.canCheckForUpdates)
-                .padding(.bottom, AppConfig.UI.mediumSpacing)
-
-                Text("Copyright © 2025-2026 SlippinDylan Studio")
-                    .font(.system(size: AppConfig.UI.mediumFontSize))
-                    .foregroundStyle(.secondary)
             }
 
             Spacer()
+
+            Text(copyrightText)
+                .font(.system(size: 12))
+                .foregroundStyle(.tertiary)
+                .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 18)
     }
 }
 

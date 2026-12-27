@@ -12,11 +12,11 @@ struct RelayApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     
     // 注入全局自启设置
-    @State private var launchSettings = LaunchSettings.shared
+    @State private var launchSettings: LaunchSettings
     @State private var commandConfigService: CommandConfigService
     @State private var projectService: ProjectService
-    @State private var mainWindowNavigationCoordinator = MainWindowNavigationCoordinator.shared
-    @State private var updateController = ApplicationUpdateController()
+    @State private var mainWindowNavigationCoordinator: MainWindowNavigationCoordinator
+    @State private var updateController: ApplicationUpdateController
 
     @State private var devServers: DevServerDetectionService
     @State private var browserInstances = ChromeDetectionService()
@@ -25,10 +25,24 @@ struct RelayApp: App {
     init() {
         let commandConfigService = CommandConfigService()
         let projectService = ProjectService(commandConfigService: commandConfigService)
+        let launchSettings = LaunchSettings.shared
+        let mainWindowNavigationCoordinator = MainWindowNavigationCoordinator.shared
+        let updateController = ApplicationUpdateController()
         _commandConfigService = State(wrappedValue: commandConfigService)
         _projectService = State(wrappedValue: projectService)
+        _launchSettings = State(wrappedValue: launchSettings)
+        _mainWindowNavigationCoordinator = State(wrappedValue: mainWindowNavigationCoordinator)
+        _updateController = State(wrappedValue: updateController)
         _devServers = State(wrappedValue: DevServerDetectionService(onScan: projectService.reconcileDetectedDevServers))
         ApplicationQuitCoordinator.shared.register(projectService: projectService)
+        SettingsWindowManager.shared.configure(
+            launchSettings: launchSettings,
+            mainWindowNavigation: mainWindowNavigationCoordinator,
+            logService: LogService.shared,
+            projectService: projectService,
+            commandConfigService: commandConfigService,
+            updateController: updateController
+        )
     }
 
     private static let mainWindowSize = CGSize(width: 1200, height: 760)
@@ -56,31 +70,24 @@ struct RelayApp: App {
             SidebarCommands()
             ProjectDetailCommands()
         }
-
-        Settings {
-            SettingsContentView(
-                projectService: projectService,
-                commandConfigService: commandConfigService,
-                updateController: updateController
-            )
-            .environment(launchSettings)
-            .environment(mainWindowNavigationCoordinator)
-            .environment(LogService.shared)
-        }
-        .windowResizability(.contentSize)
     }
 }
 
 struct RelayAppCommands: Commands {
     let updateController: ApplicationUpdateController
-    @Environment(\.openSettings) private var openSettings
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("关于 Relay") {
-                MainWindowNavigationCoordinator.shared.requestSettingsPane(.about)
-                openSettings()
+                SettingsWindowManager.shared.open(pane: .about)
             }
+        }
+
+        CommandGroup(replacing: .appSettings) {
+            Button("设置…") {
+                SettingsWindowManager.shared.open()
+            }
+            .keyboardShortcut(",", modifiers: .command)
         }
 
         CommandGroup(before: .systemServices) {

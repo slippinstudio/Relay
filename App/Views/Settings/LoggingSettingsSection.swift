@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct LoggingSettingsSection: View {
+    var onContentHeightChange: ((CGFloat) -> Void)? = nil
     @Environment(LogService.self) private var logService
 
     @State private var exportingLogs = false
@@ -13,7 +14,7 @@ struct LoggingSettingsSection: View {
     var body: some View {
         @Bindable var logs = logService
 
-        SettingsPageContainer {
+        SettingsPageContainer(onContentHeightChange: onContentHeightChange) {
             SettingsSectionCard(
                 "日志",
                 footer: "默认自动保存日志，单文件上限 10 MB，超出后自动清理最早记录。"

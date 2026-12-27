@@ -29,6 +29,7 @@ struct SettingsDropdownPicker<SelectionValue: Hashable, Content: View>: View {
 }
 
 struct SettingsPageContainer<Content: View>: View {
+    var onContentHeightChange: ((CGFloat) -> Void)? = nil
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -39,6 +40,11 @@ struct SettingsPageContainer<Content: View>: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 18)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { geometry in
+                geometry.size.height
+            } action: { height in
+                onContentHeightChange?(height + 1)
+            }
         }
     }
 }

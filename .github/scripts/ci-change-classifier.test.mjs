@@ -41,8 +41,10 @@ test('runs full checks for first pushes with an all-zero before SHA', () => {
   assert.equal(shouldRunMacOS({ eventName: 'push', releaseEnabled: false, comparison }), true);
 });
 
-test('manual runs and enabled releases always run full checks', () => {
-  const comparison = { available: true, changedPaths: ['README.md'], reason: null };
-  assert.equal(shouldRunMacOS({ eventName: 'workflow_dispatch', releaseEnabled: false, comparison }), true);
-  assert.equal(shouldRunMacOS({ eventName: 'push', releaseEnabled: true, comparison }), true);
+test('manual runs always run full checks while doc-only changes skip macOS even when release is enabled', () => {
+  const docs = { available: true, changedPaths: ['README.md', 'LICENSE'], reason: null };
+  const manifest = { available: true, changedPaths: ['Config/Release/manifest.json'], reason: null };
+  assert.equal(shouldRunMacOS({ eventName: 'workflow_dispatch', releaseEnabled: false, comparison: docs }), true);
+  assert.equal(shouldRunMacOS({ eventName: 'push', releaseEnabled: true, comparison: docs }), false);
+  assert.equal(shouldRunMacOS({ eventName: 'push', releaseEnabled: true, comparison: manifest }), true);
 });

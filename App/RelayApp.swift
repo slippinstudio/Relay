@@ -67,6 +67,7 @@ struct RelayApp: App {
         .commands {
             MainWindowNavigationCommands()
             RelayAppCommands(updateController: updateController)
+            RelayDisabledMenuCommands()
             SidebarCommands()
             ProjectDetailCommands()
         }
@@ -104,19 +105,23 @@ struct RelayAppCommands: Commands {
             .keyboardShortcut("q", modifiers: .command)
         }
 
-        CommandGroup(replacing: .newItem) {}
-        CommandGroup(replacing: .saveItem) {}
-        CommandGroup(replacing: .printItem) {}
-        CommandGroup(replacing: .importExport) {}
-        CommandGroup(replacing: .textFormatting) {}
-        CommandGroup(replacing: .help) {}
-
         CommandGroup(before: .windowSize) {
             Button("关闭窗口") {
                 NSApp.keyWindow?.performClose(nil)
             }
             .keyboardShortcut("w", modifiers: .command)
         }
+    }
+}
+
+private struct RelayDisabledMenuCommands: Commands {
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {}
+        CommandGroup(replacing: .saveItem) {}
+        CommandGroup(replacing: .printItem) {}
+        CommandGroup(replacing: .importExport) {}
+        CommandGroup(replacing: .textFormatting) {}
+        CommandGroup(replacing: .help) {}
     }
 }
 

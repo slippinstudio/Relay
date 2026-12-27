@@ -98,8 +98,15 @@ struct ProjectDetailView: View {
                 ProjectTerminalView(
                     runtime: runtime,
                     pathExists: pathExists,
+                    busy: busy,
                     drawerMode: $drawerMode,
                     openTerminal: { openProjectTerminal(at: project.path, onError: onError) },
+                    reinstallAndStart: {
+                        if drawerMode == .collapsed {
+                            withAnimation(.easeInOut(duration: 0.16)) { drawerMode = .expanded }
+                        }
+                        perform { await service.reinstallDependenciesAndStartServer(for: project) }
+                    },
                     onDragHeight: { translationY in
                         let origin = dragStartHeight ?? clampedHeight
                         if dragStartHeight == nil { dragStartHeight = origin }

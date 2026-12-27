@@ -3,8 +3,10 @@ import SwiftUI
 struct ProjectTerminalView: View {
     let runtime: ProjectRuntimeSummary
     let pathExists: Bool
+    let busy: Bool
     @Binding var drawerMode: TerminalDrawerMode
     let openTerminal: () -> Void
+    let reinstallAndStart: () -> Void
     let onDragHeight: (CGFloat) -> Void
     let onDragEnded: () -> Void
 
@@ -22,6 +24,10 @@ struct ProjectTerminalView: View {
             } else {
                 expandedHeader(buffer: buffer)
                 Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+                if runtime.project.dependencyRecoveryNotice == .pnpmNonInteractiveRebuildRequired {
+                    dependencyRecoveryBanner
+                    Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+                }
                 ConsoleTextViewport(
                     text: buffer.text.isEmpty ? AppLocalized("等待任务启动...") : buffer.text,
                     isPlaceholder: buffer.text.isEmpty,
@@ -56,6 +62,34 @@ struct ProjectTerminalView: View {
             do { try await Task.sleep(for: .seconds(1.2)) } catch { return }
             copiedFeedback = nil
         }
+    }
+
+    private var dependencyRecoveryBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            Text("pnpm 需要清空并重建 node_modules，非交互模式下已中止")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.9))
+                .lineLimit(2)
+            Spacer(minLength: 8)
+            Button("重新安装并启动") {
+                reinstallAndStart()
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.orange)
+            .controlSize(.small)
+            .disabled(busy || !pathExists)
+            Button("在终端打开") {
+                openTerminal()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(!pathExists)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(Color.orange.opacity(0.14))
     }
 
     private func collapsedBar(buffer: ProjectTerminalBufferStore) -> some View {

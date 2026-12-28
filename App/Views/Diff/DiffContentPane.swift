@@ -8,9 +8,7 @@ struct DiffContentPane: View {
     let error: String?
     let hasHEAD: Bool
     let canDiscardFile: Bool
-    let canDiscardWorkspace: Bool
     let discardFile: () -> Void
-    let discardWorkspace: () -> Void
     let retry: () -> Void
     @AppStorage("diff.viewMode") private var mode = DiffViewMode.sideBySide
     @Namespace private var modeNamespace
@@ -27,7 +25,7 @@ struct DiffContentPane: View {
                 HoverIconButton(titleKey: "在访达中打开", systemImage: "folder", action: reveal)
                 Spacer(minLength: 0)
                 viewModeToggle
-                discardMenu
+                discardFileButton
             }
             .controlSize(.small)
             .padding(.horizontal, 12)
@@ -125,24 +123,16 @@ struct DiffContentPane: View {
         .buttonStyle(.plain)
     }
 
-    private var discardMenu: some View {
-        Menu {
-            Button("diff.discard_file", systemImage: "doc.badge.minus", role: .destructive, action: discardFile)
-                .disabled(!canDiscardFile)
-            Button("detail.discard_project_changes", systemImage: "folder.badge.minus", role: .destructive, action: discardWorkspace)
-                .disabled(!canDiscardWorkspace)
-        } label: {
-            Text("放弃更改")
+    private var discardFileButton: some View {
+        Button(action: discardFile) {
+            Text("diff.discard_file_short")
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .glassEffect(.regular.tint(.red).interactive(), in: .capsule)
-                .opacity(canDiscardFile || canDiscardWorkspace ? 1 : 0.45)
+                .foregroundStyle(.red)
         }
-        .menuStyle(.borderlessButton)
+        .buttonStyle(.glass)
+        .buttonBorderShape(.capsule)
         .fixedSize()
-        .disabled(!canDiscardFile && !canDiscardWorkspace)
+        .disabled(!canDiscardFile)
         .help(AppLocalized(discardHelp))
     }
 

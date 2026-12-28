@@ -33,18 +33,35 @@ struct DiffFileListPane: View {
     @Binding var query: String
     let loading: Bool
     let busy: Bool
+    let canDiscardWorkspace: Bool
     let refresh: () -> Void
     let discard: (DiffFileChange) -> Void
+    let discardWorkspace: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(AppLocalizedFormat("diff.file_count", Int64(total))).font(.callout.weight(.medium))
-                Spacer()
+            HStack(spacing: 6) {
+                Text(AppLocalizedFormat("diff.file_count", Int64(total)))
+                    .font(.callout.weight(.medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 4)
                 if loading { ProgressView().controlSize(.mini) }
+                Button(action: discardWorkspace) {
+                    Text("diff.discard_all_short")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.red)
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
+                .fixedSize()
+                .disabled(!canDiscardWorkspace)
+                .help("detail.discard_project_changes")
                 HoverIconButton(titleKey: "diff.refresh_list", systemImage: "arrow.clockwise", action: refresh)
             }
-            .buttonStyle(.borderless).padding(.horizontal, 12).frame(height: 38)
+            .padding(.horizontal, 12)
+            .frame(height: 40)
             Divider()
             if total > 5 || !query.isEmpty {
                 TextField("diff.filter", text: $query).textFieldStyle(.roundedBorder).padding(8)

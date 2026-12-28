@@ -95,10 +95,22 @@ struct ProjectDetailToolbar: ToolbarContent {
                             profileDisplayName: runtime.profile
                         )
                     }
+                    if ProjectRuntimeEndpointBadges.hasContent(runtime: runtime, pathExists: pathExists) {
+                        Text(verbatim: "·")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                        ProjectRuntimeEndpointBadges(
+                            runtime: runtime,
+                            pathExists: pathExists,
+                            browserLaunchService: browserLaunchService,
+                            onError: onError
+                        )
+                        .layoutPriority(1)
+                    }
                 }
             }
             .padding(.leading, 10)
-            .frame(maxWidth: 320, alignment: .leading)
+            .frame(maxWidth: 440, alignment: .leading)
         }
         .sharedBackgroundVisibility(.hidden)
 
@@ -106,19 +118,15 @@ struct ProjectDetailToolbar: ToolbarContent {
 
         if ProjectRuntimeTelemetryView.hasContent(
             runtime: runtime,
-            pathExists: pathExists,
             instances: instances,
             weChatInstalled: weChatInstalled
         ) {
             ToolbarItem(placement: .primaryAction) {
                 ProjectRuntimeTelemetryView(
                     runtime: runtime,
-                    pathExists: pathExists,
                     instances: instances,
                     weChatInstalled: weChatInstalled,
-                    browserLaunchService: browserLaunchService,
-                    closeInstance: closeInstance,
-                    onError: onError
+                    closeInstance: closeInstance
                 )
             }
             .sharedBackgroundVisibility(.hidden)

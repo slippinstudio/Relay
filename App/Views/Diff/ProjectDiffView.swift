@@ -97,16 +97,20 @@ struct ProjectDiffView: View {
         let safeToDiscard = state.allowsDiscard(for: request) && !busy
         return HSplitView {
             DiffFileListPane(files: visible, total: snapshot.files.count, root: snapshot.root, selection: $state.selection,
-                             query: $query, loading: state.loading, busy: !safeToDiscard, refresh: refresh,
-                             discard: { confirm($0, in: snapshot) })
-                .frame(minWidth: 165, idealWidth: 245, maxWidth: 300)
+                             query: $query, loading: state.loading, busy: !safeToDiscard,
+                             canDiscardWorkspace: safeToDiscard && canDiscardWorkspace, refresh: refresh,
+                             discard: { confirm($0, in: snapshot) },
+                             discardWorkspace: {
+                                 confirmAfterLoad = nil
+                                 pendingDiscard = .workspace
+                             })
+                .frame(minWidth: 240, idealWidth: 265, maxWidth: 320)
             if let key = state.fileRequest, let change = visible.first(where: { $0.id == key.file }) {
                 DiffContentPane(change: change, root: snapshot.root, content: state.detail,
                                 error: state.detailError, hasHEAD: snapshot.head != nil,
                                 canDiscardFile: safeToDiscard && state.reviewedFile(for: change) != nil,
-                                canDiscardWorkspace: safeToDiscard && canDiscardWorkspace,
                                 discardFile: { confirm(change, in: snapshot) },
-                                discardWorkspace: { pendingDiscard = .workspace }, retry: refresh)
+                                retry: refresh)
                     .frame(minWidth: 315, maxWidth: .infinity, maxHeight: .infinity)
                     .task(id: key) { await loadFile(change, snapshot: snapshot, key: key) }
             } else if !query.isEmpty && visible.isEmpty {
